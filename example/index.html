@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>apikey-api example</title>
+<style>:root{color-scheme:light dark}body{font:1rem/1.5 system-ui,sans-serif;max-width:40rem;margin:1rem auto;padding:0 1rem}button,input{font:inherit;padding:.5rem .8rem;margin:.2rem}pre{border:1px solid #888;border-radius:.4rem;padding:.8rem;min-height:6rem;white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<h1>apikey-api</h1>
+<p>Make a read-only key, then see what it can do. The limit is 5 requests a minute.</p>
+<button id="make">Make a key</button><br>
+<button data-m="GET" data-p="/api/notes">Read notes</button><button data-m="POST" data-p="/api/notes">Add a note</button><button data-m="GET" data-p="/api/orders">Read orders</button>
+<pre id="log">Make a key first.</pre>
+<script>
+let token = ''
+const log = document.getElementById('log')
+document.getElementById('make').onclick = async () => {
+  const res = await fetch('/api/keys', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'demo', scopes: ['notes:read'], days: 1 }) })
+  const out = await res.json()
+  token = out.token || ''
+  log.textContent = token ? 'Read-only key:\n' + token : out.error
+}
+for (const b of document.querySelectorAll('[data-m]')) b.onclick = async () => {
+  if (!token) return
+  const res = await fetch(b.dataset.p, { method: b.dataset.m, headers: { Authorization: 'Bearer ' + token } })
+  log.textContent = b.dataset.m + ' ' + b.dataset.p + '\n' + res.status + ' ' + await res.text()
+}
+</script>
