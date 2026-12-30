@@ -1,5 +1,7 @@
 # apikey-api: Keys for other programs
 
+**[Example](https://sornisith.github.io/example/apikey-api)**
+
 Gives a user keys with read or write rights per path and a request limit.
 
 ## Configuration
