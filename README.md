@@ -31,6 +31,7 @@ curl -H "Authorization: Bearer nzk_..." https://example.com/api/notes
 | `Prefix` | `string` | `"/api/keys"` |
 | `Scopes` | `map[string]string` | none = keys reach nothing |
 | `PerMinute` | `int` | `60` |
+| `Shared` | `bool` | `false`: each server counts alone; `true`: all servers count `PerMinute` together in `DB` |
 | `MaxKeys` | `int` | `10` |
 | `Logger` | `*slog.Logger` | `slog.Default()` |
 
@@ -58,7 +59,7 @@ err = keys.DeleteUser(ctx, userID)
 - A module must read the user with its `Config.Auth`, not with `authapi.CurrentUser`.
 - A key user has only `ID`.
 - A key keeps working until it is deleted or ends, also for a blocked user.
-- The request limit is per server.
+- `Shared` writes to the database for each request of a key.
 
 ## Example
 

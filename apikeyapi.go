@@ -37,6 +37,8 @@ type Key struct {
 	Scopes    string `json:"scopes" db:"scopes,size=500"`
 	ExpiresAt int64  `json:"expires_at" db:"expires_at"`
 	CreatedAt int64  `json:"created_at" db:"created_at"`
+	Minute    int64  `json:"-" db:"used_minute"` // with Config.Shared: the minute that Used counts
+	Used      int64  `json:"-" db:"used_count"`
 }
 
 // Config [Public]: settings and dependencies.
@@ -49,6 +51,7 @@ type Config struct {
 	Prefix    string                // "/api/keys" (default)
 	Scopes    map[string]string     // {"/api/notes": "notes"}, paths a key can reach
 	PerMinute int                   // 60 (default), requests of one key
+	Shared    bool                  // true: all servers count PerMinute together, one write for each request
 	MaxKeys   int                   // 10 (default), keys of one user
 	Logger    *slog.Logger          // slog.Default() (default)
 }
@@ -197,22 +200,33 @@ func (m *Module) check(ctx context.Context, token string, r *http.Request) (stri
 	if need == "" || !slices.Contains(strings.Split(keys[0].Scopes, ","), need) {
 		return "", http.StatusForbidden
 	}
-	if !m.allow(id) {
+	ok, err = m.allow(ctx, id)
+	if err != nil {
+		m.config.Logger.Error("apikey-api: limit", "error", err)
+		return "", http.StatusInternalServerError
+	}
+	if !ok {
 		return "", http.StatusTooManyRequests
 	}
 	return keys[0].UserID, http.StatusOK
 }
 
 // allow [Private]: counts one request of a key.
-func (m *Module) allow(id string) bool {
-	// shortcut: counted in memory, so each server has its own limit.
+func (m *Module) allow(ctx context.Context, id string) (bool, error) {
+	now := time.Now().Unix() / 60
+	if m.config.Shared {
+		// One statement, so two servers never count wrong; used_count comes first, MySQL sets from left to right.
+		n, err := m.table.Exec(ctx, "UPDATE {t} SET used_count = CASE WHEN used_minute < ? THEN 1 ELSE used_count + 1 END, used_minute = CASE WHEN used_minute < ? THEN ? ELSE used_minute END WHERE id = ? AND (used_minute < ? OR used_count < ?)",
+			now, now, now, id, now, m.config.PerMinute)
+		return n == 1, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if now := time.Now().Unix() / 60; now != m.minute {
+	if now != m.minute {
 		m.minute, m.used = now, map[string]int{}
 	}
 	m.used[id]++
-	return m.used[id] <= m.config.PerMinute
+	return m.used[id] <= m.config.PerMinute, nil
 }
 
 // digest [Private]: the saved form of a secret.
